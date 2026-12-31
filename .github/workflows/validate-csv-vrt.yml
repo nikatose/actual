@@ -1,0 +1,55 @@
+name: Compare CSV visual regression on base and PR
+
+on:
+  push:
+    branches:
+      - validate/csv-vrt-baseline-10278
+    paths:
+      - '.github/workflows/validate-csv-vrt.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  csv-vrt:
+    name: CSV VRT (${{ matrix.label }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.61.1-jammy
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: base
+            ref: 50436992c7a3cebabc1e4df4365b6daebf01dbfd
+          - label: pr
+            ref: 593ac062e169e26849cf7a532b42c89ae666a420
+    env:
+      E2E_USE_BUILD: '1'
+      E2E_PORT: '3001'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - name: Trust repository directory
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Set up environment
+        uses: ./.github/actions/setup
+        with:
+          download-translations: 'false'
+      - name: Build browser bundle
+        env:
+          REACT_APP_NETLIFY: 'true'
+        run: yarn build:browser --skip-translations
+      - name: Run unchanged CSV visual regression
+        run: yarn vrt --grep "import csv file twice"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: csv-vrt-${{ matrix.label }}
+          path: |
+            packages/desktop-client/test-results/
+            packages/desktop-client/blob-report/
+          retention-days: 2
